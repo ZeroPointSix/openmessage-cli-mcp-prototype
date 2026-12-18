@@ -39,7 +39,7 @@ export function createShutdownHandler(
 export function registerMcpCommand(
   program: Command,
   client: OpenMessageClient,
-  defaults: { host: string; port: number; bearerToken?: string },
+  defaults: { host: string; port: number; bearerToken?: string; allowedHosts?: string[] },
 ): void {
   const mcp = program.command("mcp").description("MCP server operations");
   mcp
@@ -57,6 +57,7 @@ export function registerMcpCommand(
         host: options.host,
         port,
         ...(defaults.bearerToken ? { bearerToken: defaults.bearerToken } : {}),
+        ...(defaults.allowedHosts ? { allowedHosts: defaults.allowedHosts } : {}),
       });
       process.stderr.write(
         `OpenMessage MCP listening at http://${options.host}:${running.port}/mcp\n`,

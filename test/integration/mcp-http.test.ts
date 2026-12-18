@@ -1,4 +1,4 @@
-import type { Server } from "node:http";
+import { request as httpRequest, type Server } from "node:http";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import express from "express";
@@ -13,6 +13,97 @@ afterEach(async () => {
 });
 
 describe("Streamable HTTP MCP integration", () => {
+  it("never forwards upstream credentials through redirects or retries the submission", async () => {
+    let redirectedCalls = 0;
+    let upstreamCalls = 0;
+    const redirectedApp = express();
+    redirectedApp.post("/v1/messages", (_request, response) => {
+      redirectedCalls += 1;
+      response.json({ messageId: "unexpected", interactionId: "unexpected" });
+    });
+    const redirectedServer = await listen(redirectedApp);
+    closeCallbacks.push(() => closeServer(redirectedServer));
+    const redirectedAddress = redirectedServer.address();
+    if (!redirectedAddress || typeof redirectedAddress === "string")
+      throw new Error("receiver did not bind");
+    const upstreamApp = express();
+    upstreamApp.post("/v1/messages", (_request, response) => {
+      upstreamCalls += 1;
+      response.redirect(307, `http://127.0.0.1:${redirectedAddress.port}/v1/messages`);
+    });
+    const upstreamServer = await listen(upstreamApp);
+    closeCallbacks.push(() => closeServer(upstreamServer));
+    const address = upstreamServer.address();
+    if (!address || typeof address === "string") throw new Error("upstream did not bind");
+    const client = new OpenMessageClient({
+      baseUrl: `http://127.0.0.1:${address.port}`,
+      apiKey: "upstream-secret",
+    });
+    await expect(client.send({ destination: "b", content: "hello" })).rejects.toThrow();
+    expect(upstreamCalls).toBe(1);
+    expect(redirectedCalls).toBe(0);
+  });
+
+  it("fails closed without a downstream token or when credentials are reused", async () => {
+    const options = {
+      client: new OpenMessageClient({ baseUrl: "http://127.0.0.1:1", apiKey: "upstream-token" }),
+      host: "127.0.0.1",
+      port: 0,
+    };
+    await expect(startMcpHttpServer(options)).rejects.toThrow(/BEARER_TOKEN is required/);
+    await expect(startMcpHttpServer({ ...options, bearerToken: "upstream-token" })).rejects.toThrow(
+      /must be different/,
+    );
+  });
+
+  it("authenticates before parsing and rejects cross-origin MCP requests", async () => {
+    const running = await startMcpHttpServer({
+      client: new OpenMessageClient({ baseUrl: "http://127.0.0.1:1", apiKey: "upstream-token" }),
+      host: "127.0.0.1",
+      port: 0,
+      bearerToken: "downstream-token",
+    });
+    closeCallbacks.push(running.close);
+    const url = `http://127.0.0.1:${running.port}/mcp`;
+    for (const authorization of [undefined, "Bearer wrong-token", "Bearer upstream-token"]) {
+      const response = await fetch(url, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          ...(authorization ? { authorization } : {}),
+        },
+        body: "not valid JSON",
+      });
+      expect(response.status).toBe(401);
+      expect(response.headers.get("www-authenticate")).toBe("Bearer");
+      expect(await response.text()).not.toContain("token");
+    }
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { authorization: "Bearer downstream-token", origin: "https://untrusted.example" },
+    });
+    expect(response.status).toBe(403);
+    const reboundStatus = await new Promise<number>((resolve, reject) => {
+      const request = httpRequest(
+        url,
+        {
+          method: "POST",
+          headers: { authorization: "Bearer downstream-token", host: "rebound.example" },
+        },
+        (response) => {
+          response.resume();
+          resolve(response.statusCode ?? 0);
+        },
+      );
+      request.on("error", reject);
+      request.end();
+    });
+    expect(reboundStatus).toBe(403);
+    const health = await fetch(`http://127.0.0.1:${running.port}/health`);
+    expect(health.status).toBe(200);
+    expect(health.headers.get("x-powered-by")).toBeNull();
+  });
+
   it("lists only two tools, sends, then reads through an in-process upstream stub", async () => {
     const interactions = new Map<string, { messageId: string; position: string }[]>();
     const messages = new Map<string, Record<string, unknown>>();
@@ -31,7 +122,7 @@ describe("Streamable HTTP MCP integration", () => {
     });
     upstream.get("/v1/interactions/:id", (request, response) => {
       response.json({
-        interactionId: request.params.id,
+        id: request.params.id,
         messages: interactions.get(request.params.id) ?? [],
       });
     });

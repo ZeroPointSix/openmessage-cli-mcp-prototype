@@ -15,6 +15,7 @@ export function createProgram(environment: NodeJS.ProcessEnv = process.env): Com
   registerInteractionCommands(program, client);
   registerMcpCommand(program, client, {
     host: config.OPENMESSAGE_MCP_HOST,
+    allowedHosts: config.OPENMESSAGE_MCP_ALLOWED_HOSTS,
     port: config.OPENMESSAGE_MCP_PORT,
     ...(config.OPENMESSAGE_MCP_BEARER_TOKEN
       ? { bearerToken: config.OPENMESSAGE_MCP_BEARER_TOKEN }
