@@ -28,8 +28,9 @@ pnpm link --global
 | `OPENMESSAGE_BASE_URL` | yes | OpenMessage HTTP API base URL |
 | `OPENMESSAGE_API_KEY` | no | Upstream API bearer token |
 | `OPENMESSAGE_ORIGIN` | no | Message origin; defaults to `openmessage-cli` |
-| `OPENMESSAGE_MCP_BEARER_TOKEN` | no | Independent bearer token required by `/mcp` |
+| `OPENMESSAGE_MCP_BEARER_TOKEN` | for MCP serving | Independent bearer token required by `/mcp`; startup fails if missing or equal to the upstream token |
 | `OPENMESSAGE_MCP_HOST` | no | MCP bind host; defaults to `127.0.0.1` |
+| `OPENMESSAGE_MCP_ALLOWED_HOSTS` | no | Comma-separated Host allowlist (without ports); defaults to `localhost,127.0.0.1,[::1]`; explicitly allow the approved proxy hostname for remote serving |
 | `OPENMESSAGE_MCP_PORT` | no | MCP port; defaults to `3000` |
 
 The upstream OpenMessage credential and downstream MCP credential are separate security

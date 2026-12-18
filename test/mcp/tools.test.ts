@@ -12,11 +12,14 @@ beforeEach(async () => {
     client: new OpenMessageClient({ baseUrl: "http://127.0.0.1:1" }),
     host: "127.0.0.1",
     port: 0,
+    bearerToken: "schema-test-token",
   });
   closeCallbacks.push(running.close);
   client = new Client({ name: "schema-test-client", version: "1.0.0" });
   await client.connect(
-    new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${running.port}/mcp`)),
+    new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${running.port}/mcp`), {
+      requestInit: { headers: { authorization: "Bearer schema-test-token" } },
+    }),
   );
   closeCallbacks.push(async () => client.close());
 });

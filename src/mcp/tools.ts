@@ -19,11 +19,13 @@ export function registerOpenMessageTools(server: McpServer, client: OpenMessageC
       description:
         "Persist a message in OpenMessage. Success means accepted/persisted, not delivered.",
       inputSchema: {
-        destination: z.string().min(1).describe("Destination endpoint id"),
-        content: z.string().min(1).describe("Message text"),
+        destination: z.string().min(1).max(128).regex(/\S/).describe("Destination endpoint id"),
+        content: z.string().min(1).max(65_536).regex(/\S/).describe("Message text"),
         interactionId: z
           .string()
           .min(1)
+          .max(128)
+          .regex(/\S/)
           .optional()
           .describe("Existing interaction id; omit to create one"),
       },
@@ -42,7 +44,9 @@ export function registerOpenMessageTools(server: McpServer, client: OpenMessageC
     "get_interaction",
     {
       description: "Read the ordered messages currently persisted in an interaction.",
-      inputSchema: { interactionId: z.string().min(1).describe("Interaction id") },
+      inputSchema: {
+        interactionId: z.string().min(1).max(128).regex(/\S/).describe("Interaction id"),
+      },
     },
     async ({ interactionId }) => toolResult(await client.getInteraction(interactionId)),
   );
